@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TimeZoneBridge - Cross-Border Team Scheduler</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: #f8fafc; color: #1e293b; padding: 2rem 1rem; min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+        header { margin-bottom: 2rem; text-align: center; }
+        header h1 { font-size: 2.25rem; color: #0f172a; font-weight: 800; letter-spacing: -0.025em; }
+        header p { color: #64748b; margin-top: 0.5rem; }
+        
+        .container { width: 100%; max-width: 1100px; display: flex; flex-direction: column; gap: 1.5rem; }
+        .card { background: #ffffff; padding: 1.5rem; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .card-title { font-size: 1rem; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid #f1f5f9; }
+        
+        /* [2] City Live Clocks Grid */
+        .clocks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+        .clock-card { background: #f8fafc; border: 1px solid #e2e8f0; padding: 1rem; border-radius: 8px; text-align: center; }
+        .clock-name { font-size: 0.9rem; font-weight: 700; color: #64748b; }
+        .clock-time { font-family: ui-monospace, monospace; font-size: 1.5rem; font-weight: 700; color: #2563eb; margin: 0.25rem 0; }
+        .clock-date { font-size: 0.75rem; color: #94a3b8; }
+
+        /* [1] Overlap Heatmap Timeline Grid */
+        .heatmap-container { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; overflow-x: auto; }
+        .heatmap-row { display: flex; align-items: center; min-width: 750px; }
+        .heatmap-label { width: 150px; font-weight: 600; font-size: 0.85rem; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .heatmap-hours { display: flex; flex: 1; gap: 2px; }
+        .hour-cell { flex: 1; height: 35px; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 600; border-radius: 4px; transition: transform 0.1s; cursor: pointer; }
+        .hour-cell:hover { transform: scale(1.05); z-index: 10; }
+        
+        /* Color designations */
+        .work-hour { background-color: #bbf7d0; color: #166534; } /* Green */
+        .overlap-optimal { background-color: #22c55e; color: white; font-weight: 700; } /* Pure Green Overlap */
+        .off-hour { background-color: #fee2e2; color: #991b1b; } /* Red Sleep */
+        .selected-hour { border: 2px solid #0f172a; box-shadow: 0 0 0 2px #3b82f6; }
+
+        /* Actions interface forms */
+        .form-group { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        select, input { padding: 0.5rem 1rem; border: 1px solid #cbd5e1; border-radius: 6px; background: white; font-size: 0.9rem; outline: none; }
+        .btn { background-color: #2563eb; color: white; border: none; padding: 0.5rem 1.25rem; font-size: 0.9rem; font-weight: 600; border-radius: 6px; cursor: pointer; }
+        .btn:hover { background-color: #1d4ed8; }
+
+        .share-banner { background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 1rem; border-radius: 8px; color: #166534; margin-top: 1rem; display: none; align-items: center; justify-content: space-between; }
+        .toast { position: fixed; bottom: 2rem; right: 2rem; background: #0f172a; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; font-size: 0.9rem; font-weight: 500; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>TimeZoneBridge</h1>
+        <p>Coordinate global availability grids and export localized meeting assets instantly.</p>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <div class="card-title">🌐 Live Global Coordinates</div>
+            <div class="clocks-grid" id="liveClocks">
+                </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">🗓️ Overlap Heatmap Matrix (Click any cell to schedule)</div>
+            
+            <div class="form-group">
+                <label for="meetingName">Event Description:</label>
+                <input type="text" id="meetingName" value="Global Sync Meeting" style="width: 250px;">
+                
+                <button class="btn" id="exportIcsBtn" style="display:none;">📅 Export (.ics) Calendar</button>
+            </div>
+
+            <div class="heatmap-container" id="heatmapMatrix">
+                </div>
+        </div>
+
+        <div class="share-banner" id="incomingMeetingBanner">
+            <div>
+                <strong>🚨 Incoming Invitation:</strong> <span id="sharedMeetingDetails"></span>
+            </div>
+            <button class="btn" id="saveSharedIcsBtn">Add to Calendar</button>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">Copied to clipboard!</div>
+
+    <script>
+        // Track target configured cities structure
+        const targetCities = [
+            { name: "New York (ET)", zone: "America/New_York" },
+            { name: "London (GMT/BST)", zone: "Europe/London" },
+            { name: "Tokyo (JST)", zone: "Asia/Tokyo" },
+            { name: "San Francisco (PT)", zone: "America/Los_Angeles" },
+            { name: "Sydney (AEST)", zone: "Australia/Sydney" }
+        ];
+
+        let selectedTimestamp = null;
+
+        // [2] Live Updating Pre-rendered Monitoring Clock Blocks
+        function updateLiveClocks() {
+            const container = document.getElementById('liveClocks');
+            container.innerHTML = '';
+            
+            const now = new Date();
+            
+            targetCities.forEach(city => {
+                const timeStr = now.toLocaleTimeString('en-US', { timeZone: city.zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+                const dateStr = now.toLocaleDateString('en-US', { timeZone: city.zone, weekday: 'short', month: 'short', day: 'numeric' });
+                
+                const card = document.createElement('div');
+                card.className = 'clock-card';
+                card.innerHTML = `
+                    <div class="clock-name">${city.name}</div>
+                    <div class="clock-time">${timeStr}</div>
+                    <div class="clock-date">${dateStr}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // [1] Visual Heatmap Generator Matrix Configuration
+        function generateHeatmap() {
+            const matrix = document.getElementById('heatmapMatrix');
+            matrix.innerHTML = '';
+
+            // Compute current base midnight anchor point relative to local machine setup
+            const baseMidnight = new Date();
+            baseMidnight.setHours(0, 0, 0, 0);
+
+            targetCities.forEach(city => {
+                const row = document.createElement('div');
+                row.className = 'heatmap-row';
+                
+                const label = document.createElement('div');
+                label.className = 'heatmap-label';
+                label.innerText = city.name;
+                row.appendChild(label);
+
+                const hoursContainer = document.createElement('div');
+                hoursContainer.className = 'heatmap-hours';
+
+                // Process standard 24 linear scheduling increments
+                for (let h = 0; h < 24; h++) {
+                    const cellTime = new Date(baseMidnight.getTime() + (h * 60 * 60 * 1000));
+                    
+                    // Fetch hour scalar mapping inside the specific timezone target
+                    const targetHourStr = cellTime.toLocaleTimeString('en-US', { timeZone: city.zone, hour: 'numeric', hour12: false });
+                    const targetHour = parseInt(targetHourStr);
+
+                    const cell = document.createElement('div');
+                    cell.className = 'hour-cell';
+                    cell.innerText = `${targetHour}:00`;
+
+                    // Evaluate working hours metrics logic (Standard 9am - 5pm working constraints)
+                    if (targetHour >= 9 && targetHour <= 17) {
+                        cell.classList.add('work-hour');
+                        // Tag optimal intersection overlap (e.g. tracking multiple green windows side by side)
+                        if (city.zone === "Europe/London" || city.zone === "America/New_York") {
+                            cell.classList.add('overlap-optimal');
+                        }
+                    } else {
+                        cell.classList.add('off-hour');
+                    }
+
+                    // On Click handler row listener [3]
+                    cell.addEventListener('click', () => {
+                        document.querySelectorAll('.hour-cell').forEach(c => c.classList.remove('selected-hour'));
+                        cell.classList.add('selected-hour');
+                        selectedTimestamp = cellTime;
+                        
+                        document.getElementById('exportIcsBtn').style.display = 'inline-block';
+                        generateShareableLink(cellTime);
+                    });
+
+                    hoursContainer.appendChild(cell);
+                }
+                row.appendChild(hoursContainer);
+                matrix.appendChild(row);
+            });
+        }
+
+        // [3] Shareable Meeting Link Generator String Encoder
+        function generateShareableLink(time) {
+            const name = encodeURIComponent(document.getElementById('meetingName').value);
+            const epoch = time.getTime();
+            const shareUrl = `${window.location.origin}${window.location.pathname}?meeting=${name}&time=${epoch}`;
+            
+            navigator.clipboard.writeText(shareUrl);
+            showToast("Shareable configuration URL copied to clipboard!");
+        }
+
+        // Parse Incoming Queries 
+        function parseInboundShares() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('meeting') && params.has('time')) {
+                const title = decodeURIComponent(params.get('meeting'));
+                const epoch = parseInt(params.get('time'));
+                const meetingDate = new Date(epoch);
+
+                // Localize conversion output context block natively for recipient machine
+                const localFormat = meetingDate.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                
+                const banner = document.getElementById('incomingMeetingBanner');
+                const details = document.getElementById('sharedMeetingDetails');
+                
+                details.innerText = `"${title}" matches your local system window on: ${localFormat}`;
+                banner.style.display = 'flex';
+
+                document.getElementById('saveSharedIcsBtn').onclick = () => {
+                    executeIcsExport(title, meetingDate);
+                };
+            }
+        }
+
+        // [4] Calendar Export Engine (.ics generation parser strings payload)
+        function executeIcsExport(title, date) {
+            const startStr = date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+            
+            // Default execution block sets an arbitrary 1-hour window buffer slot
+            const endDate = new Date(date.getTime() + (60 * 60 * 1000));
+            const endStr = endDate.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+
+            const icsRawPayload = [
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:-//TimeZoneBridge//Scheduler Engine//EN",
+                "BEGIN:VEVENT",
+                `SUMMARY:${title}`,
+                `DTSTART:${startStr}`,
+                `DTEND:${endStr}`,
+                "DESCRIPTION:Coordinated via TimeZoneBridge multi-regional planner utility app.",
+                "END:VEVENT",
+                "END:VCALENDAR"
+            ].join("\n");
+
+            const blob = new Blob([icsRawPayload], { type: 'text/calendar;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute('download', `${title.toLowerCase().replace(/\s+/g, '_')}_sync.ics`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        document.getElementById('exportIcsBtn').addEventListener('click', () => {
+            if (selectedTimestamp) {
+                const title = document.getElementById('meetingName').value;
+                executeIcsExport(title, selectedTimestamp);
+            }
+        });
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+        }
+
+        // Core system startup loops loaders
+        setInterval(updateLiveClocks, 1000);
+        updateLiveClocks();
+        generateHeatmap();
+        parseInboundShares();
+    </script>
+</body>
+</html>
