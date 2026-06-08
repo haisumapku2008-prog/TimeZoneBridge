@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TimeZoneBridge - Cross-Border Team Scheduler</title>
+    <title>TimeZoneBridge | Cross-Border Team Scheduler & Global Meeting Planner</title>
+    <meta name="description" content="Effortlessly coordinate global teams with TimeZoneBridge. Our interactive overlap heatmap lets you find the perfect meeting time across multiple time zones and export calendar invites instantly.">
+    <meta name="keywords" content="timezone converter, meeting scheduler, global team planner, time zone heatmap, coordinate international meetings, ics calendar export">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
         body { background-color: #f8fafc; color: #1e293b; padding: 2rem 1rem; min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
@@ -15,14 +17,12 @@
         .card { background: #ffffff; padding: 1.5rem; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
         .card-title { font-size: 1rem; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid #f1f5f9; }
         
-        /* [2] City Live Clocks Grid */
         .clocks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
         .clock-card { background: #f8fafc; border: 1px solid #e2e8f0; padding: 1rem; border-radius: 8px; text-align: center; }
         .clock-name { font-size: 0.9rem; font-weight: 700; color: #64748b; }
         .clock-time { font-family: ui-monospace, monospace; font-size: 1.5rem; font-weight: 700; color: #2563eb; margin: 0.25rem 0; }
         .clock-date { font-size: 0.75rem; color: #94a3b8; }
 
-        /* [1] Overlap Heatmap Timeline Grid */
         .heatmap-container { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; overflow-x: auto; }
         .heatmap-row { display: flex; align-items: center; min-width: 750px; }
         .heatmap-label { width: 150px; font-weight: 600; font-size: 0.85rem; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -30,13 +30,11 @@
         .hour-cell { flex: 1; height: 35px; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 600; border-radius: 4px; transition: transform 0.1s; cursor: pointer; }
         .hour-cell:hover { transform: scale(1.05); z-index: 10; }
         
-        /* Color designations */
-        .work-hour { background-color: #bbf7d0; color: #166534; } /* Green */
-        .overlap-optimal { background-color: #22c55e; color: white; font-weight: 700; } /* Pure Green Overlap */
-        .off-hour { background-color: #fee2e2; color: #991b1b; } /* Red Sleep */
+        .work-hour { background-color: #bbf7d0; color: #166534; }
+        .overlap-optimal { background-color: #22c55e; color: white; font-weight: 700; }
+        .off-hour { background-color: #fee2e2; color: #991b1b; }
         .selected-hour { border: 2px solid #0f172a; box-shadow: 0 0 0 2px #3b82f6; }
 
-        /* Actions interface forms */
         .form-group { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; }
         select, input { padding: 0.5rem 1rem; border: 1px solid #cbd5e1; border-radius: 6px; background: white; font-size: 0.9rem; outline: none; }
         .btn { background-color: #2563eb; color: white; border: none; padding: 0.5rem 1.25rem; font-size: 0.9rem; font-weight: 600; border-radius: 6px; cursor: pointer; }
@@ -85,7 +83,6 @@
     <div class="toast" id="toast">Copied to clipboard!</div>
 
     <script>
-        // Track target configured cities structure
         const targetCities = [
             { name: "New York (ET)", zone: "America/New_York" },
             { name: "London (GMT/BST)", zone: "Europe/London" },
@@ -96,7 +93,6 @@
 
         let selectedTimestamp = null;
 
-        // [2] Live Updating Pre-rendered Monitoring Clock Blocks
         function updateLiveClocks() {
             const container = document.getElementById('liveClocks');
             container.innerHTML = '';
@@ -118,12 +114,10 @@
             });
         }
 
-        // [1] Visual Heatmap Generator Matrix Configuration
         function generateHeatmap() {
             const matrix = document.getElementById('heatmapMatrix');
             matrix.innerHTML = '';
 
-            // Compute current base midnight anchor point relative to local machine setup
             const baseMidnight = new Date();
             baseMidnight.setHours(0, 0, 0, 0);
 
@@ -139,11 +133,9 @@
                 const hoursContainer = document.createElement('div');
                 hoursContainer.className = 'heatmap-hours';
 
-                // Process standard 24 linear scheduling increments
                 for (let h = 0; h < 24; h++) {
                     const cellTime = new Date(baseMidnight.getTime() + (h * 60 * 60 * 1000));
                     
-                    // Fetch hour scalar mapping inside the specific timezone target
                     const targetHourStr = cellTime.toLocaleTimeString('en-US', { timeZone: city.zone, hour: 'numeric', hour12: false });
                     const targetHour = parseInt(targetHourStr);
 
@@ -151,10 +143,8 @@
                     cell.className = 'hour-cell';
                     cell.innerText = `${targetHour}:00`;
 
-                    // Evaluate working hours metrics logic (Standard 9am - 5pm working constraints)
                     if (targetHour >= 9 && targetHour <= 17) {
                         cell.classList.add('work-hour');
-                        // Tag optimal intersection overlap (e.g. tracking multiple green windows side by side)
                         if (city.zone === "Europe/London" || city.zone === "America/New_York") {
                             cell.classList.add('overlap-optimal');
                         }
@@ -162,7 +152,6 @@
                         cell.classList.add('off-hour');
                     }
 
-                    // On Click handler row listener [3]
                     cell.addEventListener('click', () => {
                         document.querySelectorAll('.hour-cell').forEach(c => c.classList.remove('selected-hour'));
                         cell.classList.add('selected-hour');
@@ -179,7 +168,6 @@
             });
         }
 
-        // [3] Shareable Meeting Link Generator String Encoder
         function generateShareableLink(time) {
             const name = encodeURIComponent(document.getElementById('meetingName').value);
             const epoch = time.getTime();
@@ -189,7 +177,6 @@
             showToast("Shareable configuration URL copied to clipboard!");
         }
 
-        // Parse Incoming Queries 
         function parseInboundShares() {
             const params = new URLSearchParams(window.location.search);
             if (params.has('meeting') && params.has('time')) {
@@ -197,7 +184,6 @@
                 const epoch = parseInt(params.get('time'));
                 const meetingDate = new Date(epoch);
 
-                // Localize conversion output context block natively for recipient machine
                 const localFormat = meetingDate.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
                 
                 const banner = document.getElementById('incomingMeetingBanner');
@@ -212,11 +198,9 @@
             }
         }
 
-        // [4] Calendar Export Engine (.ics generation parser strings payload)
         function executeIcsExport(title, date) {
             const startStr = date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
             
-            // Default execution block sets an arbitrary 1-hour window buffer slot
             const endDate = new Date(date.getTime() + (60 * 60 * 1000));
             const endStr = endDate.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
 
@@ -256,7 +240,6 @@
             setTimeout(() => { toast.style.opacity = '0'; }, 2500);
         }
 
-        // Core system startup loops loaders
         setInterval(updateLiveClocks, 1000);
         updateLiveClocks();
         generateHeatmap();
